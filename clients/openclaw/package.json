@@ -1,6 +1,6 @@
 {
   "name": "@weiping/openclaw-mbridge",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "OpenClaw plugin: route each turn through mbridge tiers (fast / balanced / performance).",
   "type": "module",
   "main": "./dist/index.js",
@@ -40,6 +40,7 @@
   "files": [
     "dist",
     "index.ts",
+    "index.test.ts",
     "mbridge-client.ts",
     "routing.ts",
     "openclaw.plugin.json",
