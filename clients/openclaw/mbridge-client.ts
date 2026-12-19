@@ -4,6 +4,8 @@ export type TurnRequest = {
   session: string;
   prompt: string;
   agent?: string;
+  /** The run's id, so mbridge's log lines up with ours. */
+  turnId?: string;
   cwd?: string;
   toolCalls?: number;
   toolFailures?: number;
@@ -75,6 +77,7 @@ export class MbridgeClient {
       store_hint: false,
     };
     if (req.cwd) body.cwd = req.cwd;
+    if (req.turnId) body.turn_id = req.turnId;
     if (req.toolCalls !== undefined) body.tool_calls = req.toolCalls;
     if (req.toolFailures !== undefined) body.tool_failures = req.toolFailures;
     if (req.previousAnswer) body.previous_answer = cutPrevious(req.previousAnswer);
@@ -114,4 +117,9 @@ function cutPrevious(s: string, max = 6000): string {
 
 export function normalizeBase(url: string): string {
   return url.replace(/\/+$/, "");
+}
+
+/** A turn id when the host gave none (a run with no runId). */
+export function newTurnId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `oc-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }

@@ -64,9 +64,20 @@ openclaw plugins enable mbridge-openclaw
 | `providerId` | `magpie` | OpenClaw provider id |
 | `routingModelId` | `group/mbridge` | 仅当 session 用这个 routing 模型时才自动选档 |
 
+## 行为细节
+
+- 每个 `/turn` 都带 OpenClaw 的 `runId` 作为 `turn_id`（没有就现生成一个），mbridge 日志里一轮只对应一个 id。
+- `after_tool_call` 统计本轮工具调用数与失败数（事件带 `error` 即算失败），随下一次 `/turn` 上报，供 mbridge 的 R3 工具规则升档。
+- 会话状态只在内存里，最多保留最近 200 个 session（cron 的 isolated 会话每次都是新的）。
+- 失败原因写进 gateway 日志：`the classifier did not answer in time` / `mbridge is not reachable` / `mbridge answered with an error`。
+
+## 开发
+
+```sh
+bun test      # index.test.ts：假网关下的选档、工具失败上报、非路由模型静默
+```
+
 ## 后续（未做）
 
-- `POST /v1/bridge/review` 轮末复核
-- `after_tool_call` 失败计数 → R3-tools
+- `POST /v1/bridge/review` 轮末复核（`review.mode` 仍为 off）
 - `manual_model_switch` feedback
-- npm 发布 `@weiping/openclaw-mbridge`

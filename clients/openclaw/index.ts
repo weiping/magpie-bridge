@@ -1,5 +1,5 @@
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
-import { MbridgeClient, normalizeBase } from "./mbridge-client.js";
+import { MbridgeClient, newTurnId, normalizeBase } from "./mbridge-client.js";
 import { groupToModelId, isRoutingModel, modelKey, stripModelSuffix } from "./routing.js";
 
 type PluginConfig = {
@@ -51,6 +51,12 @@ export default definePluginEntry({
       if (!id) return null;
       let st = sessions.get(id);
       if (!st) {
+        // the Gateway runs for weeks and every cron run is a new session:
+        // forget the least recently created one past 200
+        if (sessions.size >= 200) {
+          const oldest = sessions.keys().next().value;
+          if (oldest !== undefined) sessions.delete(oldest);
+        }
         st = freshState();
         sessions.set(id, st);
       }
@@ -91,6 +97,8 @@ export default definePluginEntry({
         agent: "main",
         cwd: ctx.workspaceDir,
         previousAnswer: st.lastAnswer ?? undefined,
+        // the run's own id: without one mbridge invents "gw-…" per call
+        turnId: ctx.runId ?? newTurnId(),
       };
       if (st.tools.calls > 0) {
         turnReq.toolCalls = st.tools.calls;
@@ -127,11 +135,11 @@ export default definePluginEntry({
       };
     });
 
-    api.on("after_tool_call", (_event, ctx) => {
+    api.on("after_tool_call", (event, ctx) => {
       const st = stateFor(ctx);
       if (!st?.routed) return;
       st.tools.calls += 1;
-      // OpenClaw after_tool_call does not always expose failure; increment failures only when result signals error.
+      if ((event as { error?: unknown }).error) st.tools.failures += 1; // R3's tool rule
     });
 
     api.on("agent_end", (event, ctx) => {
