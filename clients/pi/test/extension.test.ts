@@ -89,9 +89,14 @@ describe("mbridge extension (SP7 end-of-turn review)", () => {
       ],
     })
     await vi.waitFor(() => expect(bodies(fetchMock, "/v1/bridge/review").length).toBe(1))
+    // the turn's own id goes to /turn and to its review, not mbridge's made-up one
+    const turnId = bodies(fetchMock, "/v1/bridge/turn")[0].turn_id
+    expect(turnId).toEqual(expect.any(String))
+    expect(String(turnId)).not.toMatch(/^gw-/)
     expect(bodies(fetchMock, "/v1/bridge/review")[0]).toMatchObject({
       session: "s-pi-1",
       harness: "pi",
+      turn_id: turnId,
       prompt: "what license is this repo?",
       answer: "It is MIT.",
     })

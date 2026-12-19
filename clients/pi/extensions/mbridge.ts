@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent"
 import { MbridgeClient } from "../src/client.js"
-import { idsFrom } from "../src/session.js"
+import { idsFrom, randomId } from "../src/session.js"
 
 /**
  * pi-magpie-bridge: routes each Pi turn across mbridge's tiers (§6.8).
@@ -83,6 +83,9 @@ export default function (pi: ExtensionAPI): void {
   let parentSent = false
   let lastTier: string | null = null
   let lastPrompt = "" // this turn's words, for the end-of-turn review (SP7)
+  // pi names no turn, so one is made per before_agent_start and shared by
+  // /turn and its review; without it mbridge invents "gw-…" per call
+  let turnId = ""
   let lastAnswer: string | null = null // the previous final answer, for the next /turn (SP11)
   let lastAutoModel = "" // our own setModel as "provider/id", told apart from a manual switch
   // SP13: whether the current turn is on group/mbridge; the first turn of a
@@ -148,9 +151,11 @@ export default function (pi: ExtensionAPI): void {
       return
     }
     lastPrompt = prompt
+    turnId = randomId()
     const out = await learnedThenTurn({
       session,
       prompt,
+      turnId,
       cwd: process.cwd(), // §4.1 project-level criteria
       parentSession: parent !== null && !parentSent ? parent : undefined,
       toolCalls: tools?.calls,
@@ -188,7 +193,7 @@ export default function (pi: ExtensionAPI): void {
     lastAnswer = finalAnswer((event as { messages?: AgentMessageLite[] }).messages ?? [])
     if (!routed || session === "" || lastTier === null || lastTier === "performance") return
     if (answer === null) return
-    client.review({ session, prompt: lastPrompt, answer })
+    client.review({ session, turnId, prompt: lastPrompt, answer })
   })
 
   pi.on("model_select", (event) => {

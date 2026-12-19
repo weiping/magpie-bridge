@@ -13,6 +13,8 @@ export interface TurnRequest {
   /** The main session's tool results since the last turn (SP8). */
   toolCalls?: number
   toolFailures?: number
+  /** The turn's id, so /turn and its review line up in mbridge's log. */
+  turnId?: string
   /** The assistant's reply before this prompt (SP11). */
   previousAnswer?: string
 }
@@ -112,6 +114,7 @@ export class MbridgeClient {
     if (req.toolCalls !== undefined) body.tool_calls = req.toolCalls
     if (req.toolFailures !== undefined) body.tool_failures = req.toolFailures
     if (req.previousAnswer !== undefined && req.previousAnswer !== "") body.previous_answer = clientCut(req.previousAnswer)
+    if (req.turnId !== undefined) body.turn_id = req.turnId
     const out = (await this.post("/v1/bridge/turn", body, this.turnBudgetMs, (f) => {
       this.failure = f
     })) as TurnResponse | null
