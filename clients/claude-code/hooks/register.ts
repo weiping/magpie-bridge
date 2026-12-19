@@ -172,6 +172,9 @@ async function decideMain($: any, gateway: string, text: string, turnId: string)
     tool_calls: stats.calls,
     tool_failures: stats.failures,
     store_hint: false,
+    // the turn's own id, so this decision and turn.complete's review are the
+    // same turn in mbridge's log (it invents "gw-…" per call otherwise)
+    ...(turnId !== '' ? { turn_id: turnId } : {}),
     // SP11: the reply before this prompt
     ...(lastAnswer !== null ? { previous_answer: lastAnswer } : {}),
   })

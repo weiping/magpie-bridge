@@ -90,6 +90,7 @@ test('turn.start calls /turn with the right fields and turn.step rewrites the ro
     prompt: 'what license is this repo?',
     agent: 'main',
     plan_mode: false,
+    turn_id: 't1',
     tool_calls: 0,
     tool_failures: 0,
     store_hint: false,
