@@ -85,7 +85,10 @@ export default definePluginEntry({
       const turnReq: Parameters<typeof client.turn>[0] = {
         session: sid,
         prompt,
-        agent: ctx.agentId ?? "main",
+        // mbridge keeps session state only for "main" and "gateway"; any
+        // other name (content, stock, dev) resets it every turn, so the
+        // hysteresis, escalation and carry rules never see a previous turn
+        agent: "main",
         cwd: ctx.workspaceDir,
         previousAnswer: st.lastAnswer ?? undefined,
       };
