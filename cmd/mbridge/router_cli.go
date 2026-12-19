@@ -202,7 +202,7 @@ func routerInit(args []string) error {
 		Classifier:        classifierValue,
 		ClassifyTimeoutMs: 2500,
 		Thresholds: router.Thresholds{
-			TierMin: 0.4, DissatisfiedMin: 0.7,
+			TierMin: 0.25, DissatisfiedMin: 0.7,
 			ReviewMin: 0.7, ReviewConfidenceMin: 0.5,
 		},
 		Review:          router.ReviewConfig{Mode: router.ReviewOff, TimeoutMs: 5000, MaxAnswerChars: 6000},

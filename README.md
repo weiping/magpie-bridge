@@ -172,7 +172,7 @@ mbridge router check                  # 检查分组是否齐全、上下文窗�
   "classifier": "mb-classifier",
   "classify_timeout_ms": 2500,
   "thresholds": {
-    "tier_min": 0.4,
+    "tier_min": 0.25,
     "dissatisfied_min": 0.7,
     "review_min": 0.7,
     "review_confidence_min": 0.5
@@ -196,7 +196,7 @@ mbridge router check                  # 检查分组是否齐全、上下文窗�
 | `default_tier` | `balanced` | 分类失败或不可信时的落档（规则 R8） |
 | `classifier` | `mb-classifier` | 分类器：magpie 路由组名（`mb-classifier`，见下节）、`typesafe/jev-latest`，或任意 `provider/model`。普通模型用结构化输出给出档位置信度与不满分数（实测 Kimi 支持）；厂商拒绝 `response_format` 时（如 DeepSeek 返回 400）退回只回编号的提示词，此时置信度按回答是否合法记 1/0，事件里的 `classifier` 标 `#plain` |
 | `classify_timeout_ms` | `2500` | 分类超时；超时该轮落默认档，下一轮补偿。三个 Agent 插件等 `/turn` 的时间随它走：本值加 500ms，限定在 1500–30000ms 之间（Claude Code 插件的 hook 10s 就停，它的窗口仍是 1500–8000ms） |
-| `thresholds.tier_min` | `0.4` | 分类结果的最低置信度（R5） |
+| `thresholds.tier_min` | `0.25` | 分类结果的最低置信度（R5）。0.4 时三到五成的分类结果被判为不可信而丢弃，R7 沿用上一档，到了 performance 的会话就回不来 |
 | `thresholds.dissatisfied_min` | `0.7` | 「用户在说上一轮不对」的判定阈值（R3 升档） |
 | `thresholds.review_min` | `0.7` | 轮末复核判「没解决」的阈值（R3 升档，`review.mode` 非 `off` 时才有用） |
 | `thresholds.review_confidence_min` | `0.5` | 复核自身的置信度下限，低于它不算命中 |
@@ -369,7 +369,7 @@ magpie group rule add mb-native use=group/mb-native-balanced tokens=1
 | 能力 | mbridge | 原生规则 |
 | --- | --- | --- |
 | 每轮按难度选 fast / balanced / performance | 是 | 是 |
-| 置信度阈值 | `thresholds.tier_min`，默认 0.4 | 固定 0.4 |
+| 置信度阈值 | `thresholds.tier_min`，默认 0.25 | 固定 0.4 |
 | 「继续」「按这个做」这类追问沿用上一轮的档位 | 是 | 是 |
 | 降档迟滞（`cache_ttl_seconds`，R6） | 有：距上次请求不到 300 秒不降档 | 没有：每轮按分类结果换档，换模型会让提示缓存失效 |
 | 用户说上一轮不对时升档（R3、R4）、轮末复核 | 有 | 没有 |

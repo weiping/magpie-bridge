@@ -84,7 +84,7 @@ func TestLoadDefaultsZeroFields(t *testing.T) {
 	if cfg.EscalateTurns != 2 || cfg.CacheTTLSeconds != 300 {
 		t.Fatalf("escalate %d ttl %d", cfg.EscalateTurns, cfg.CacheTTLSeconds)
 	}
-	if cfg.Thresholds.TierMin != 0.4 || cfg.Thresholds.DissatisfiedMin != 0.7 {
+	if cfg.Thresholds.TierMin != 0.25 || cfg.Thresholds.DissatisfiedMin != 0.7 {
 		t.Fatalf("thresholds %+v", cfg.Thresholds)
 	}
 	if len(cfg.FixedAgents) == 0 {

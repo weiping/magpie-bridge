@@ -125,7 +125,10 @@ func (c *Config) defaults() {
 		c.ClassifyTimeoutMs = 2500 // SP10: Jev's first turn after a pause takes ~1.5–2 s
 	}
 	if c.Thresholds.TierMin == 0 {
-		c.Thresholds.TierMin = 0.4
+		// 0.25: at 0.4 a third to half of the classifications were thrown
+		// away as unusable, and R7-carry then held the previous tier, which
+		// is how a session that reached performance stopped coming back
+		c.Thresholds.TierMin = 0.25
 	}
 	if c.Thresholds.DissatisfiedMin == 0 {
 		c.Thresholds.DissatisfiedMin = 0.7
