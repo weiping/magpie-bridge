@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -79,7 +80,7 @@ func UnitFor(goos, home, configDir, exe, user string) (path string, content []by
 // it the service cannot run magpie at all — not the usage CSV for the
 // report, not the plugin options for the magpie page.
 func servicePath(home string) string {
-	parts := []string{filepath.Join(home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"}
+	parts := []string{path.Join(home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"}
 	if home == "" {
 		parts = parts[1:]
 	}
