@@ -19,13 +19,9 @@ const (
 	DifficultyHigh   Difficulty = "high"
 )
 
-// difficultyOf is s when it names a difficulty, else "".
-func difficultyOf(s string) Difficulty {
-	switch d := Difficulty(s); d {
-	case DifficultyLow, DifficultyMedium, DifficultyHigh:
-		return d
-	}
-	return ""
+// validDifficulty reports whether s names one of the three difficulties.
+func validDifficulty(s Difficulty) bool {
+	return s == DifficultyLow || s == DifficultyMedium || s == DifficultyHigh
 }
 
 type Verdict struct {

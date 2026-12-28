@@ -28,6 +28,8 @@ func isClassifierGroup(c string) bool {
 // tierOrder is the order the plain-model prompt numbers tiers in (§5.4).
 var tierOrder = []Tier{TierFast, TierBalanced, TierPerformance}
 
+var difficultyOrder = []Difficulty{DifficultyLow, DifficultyMedium, DifficultyHigh}
+
 // Question is what the classifier is asked (§5.3): the user's message,
 // the previous tier ("" first turn), and the agent name.
 type Question struct {
@@ -77,10 +79,10 @@ type classifier struct {
 }
 
 // NewClassifier builds the classifier cfg names: "typesafe/jev-latest"
-// (the Jev two-question System One request, §5.3) or any "provider/model"
-// (a plain model asked twice: tier as a number, then dissatisfied yes/no,
-// §5.4). ask sends one request: it receives the model id and the JSON
-// body string, returns the raw response body text.
+// (the Jev System One request, §5.3) or any "provider/model" (a plain model,
+// §5.4). When difficulty groups are configured, both paths ask for difficulty
+// with the tier in the same classification request. ask receives the model id
+// and JSON body, and returns the raw response body text.
 func NewClassifier(cfg Config, ask func(ctx context.Context, model, body string) (string, error)) Classifier {
 	c := &classifier{cfg: cfg, ask: ask, jev: cfg.Classifier == jevClassifier || isClassifierGroup(cfg.Classifier),
 		noSchema: map[string]bool{}, schemaBad: map[string]int{}}
@@ -227,15 +229,9 @@ func (c *classifier) classifyJev(ctx context.Context, q Question) (*Verdict, err
 		criteria[string(tier)] = text
 	}
 	questions := map[string]jevQuestion{
-		"tier": {Type: "choice", Instructions: instructions, Criteria: criteria},
-		"dissatisfied": {
-			Type:         "noul",
-			Instructions: dissatisfied,
-		},
-		"compact": {
-			Type:         "noul",
-			Instructions: "The `message` is asking to compact, summarize, or reduce the conversation context or history.",
-		},
+		"tier":         {Type: "choice", Instructions: instructions, Criteria: criteria},
+		"dissatisfied": {Type: "noul", Instructions: dissatisfied},
+		"compact":      {Type: "noul", Instructions: "The `message` is asking to compact, summarize, or reduce the conversation context or history."},
 	}
 	if c.difficulty {
 		d := difficultyInstr
@@ -266,7 +262,7 @@ func (c *classifier) classifyJev(ctx context.Context, q Question) (*Verdict, err
 		TierConfidence: parsed.Tier.Confidence,
 		Dissatisfied:   parsed.Dissatisfied.Noul,
 		Compact:        parsed.Compact.Noul,
-		Difficulty:     difficultyOf(parsed.Difficulty.Choice),
+		Difficulty:     Difficulty(parsed.Difficulty.Choice),
 		DifficultyConf: parsed.Difficulty.Confidence,
 		Source:         c.cfg.Classifier,
 	}
@@ -379,10 +375,11 @@ func parseTierVerdict(body string) (*Verdict, error) {
 		content = res.Choices[0].Message.Content
 	}
 	var v struct {
-		Tier         string  `json:"tier"`
-		Confidence   float64 `json:"confidence"`
-		Dissatisfied float64 `json:"dissatisfied"`
-		Difficulty   string  `json:"difficulty"`
+		Tier                 string  `json:"tier"`
+		Confidence           float64 `json:"confidence"`
+		Dissatisfied         float64 `json:"dissatisfied"`
+		Difficulty           string  `json:"difficulty"`
+		DifficultyConfidence float64 `json:"difficulty_confidence"`
 	}
 	if err := json.Unmarshal([]byte(content), &v); err != nil {
 		return nil, fmt.Errorf("router: structured content: %v", err)
@@ -393,7 +390,7 @@ func parseTierVerdict(body string) (*Verdict, error) {
 		return nil, fmt.Errorf("router: structured tier %q, not a tier", v.Tier)
 	}
 	return &Verdict{Tier: Tier(v.Tier), TierConfidence: clamp01(v.Confidence), Dissatisfied: clamp01(v.Dissatisfied),
-		Difficulty: difficultyOf(v.Difficulty), DifficultyConf: clamp01(v.Confidence)}, nil
+		Difficulty: Difficulty(v.Difficulty), DifficultyConf: clamp01(v.DifficultyConfidence)}, nil
 }
 
 func clamp01(f float64) float64 {
@@ -406,7 +403,7 @@ func clamp01(f float64) float64 {
 	return f
 }
 
-// askPlainSchema sends the tier request with structured output.
+// askPlainSchema sends the tier request, with difficulty when configured.
 func (c *classifier) askPlainSchema(ctx context.Context, q Question) (*Verdict, error) {
 	var criteria strings.Builder
 	for i, tier := range tierOrder {
@@ -415,9 +412,9 @@ func (c *classifier) askPlainSchema(ctx context.Context, q Question) (*Verdict, 
 	prompt := "You route a user's message to a coding assistant. Choose the tier that fits best.\n" + criteria.String() + previousAnswerPart(q) + "\nMessage:\n" + q.Message
 	schema := tierVerdictSchema
 	if c.difficulty {
-		schema = strings.Replace(schema, `"properties": {`, `"properties": { "difficulty": { "type": "string", "enum": ["low", "medium", "high"] },`, 1)
-		schema = strings.Replace(schema, `"required": [`, `"required": ["difficulty", `, 1)
-		prompt = "Also give the difficulty. Compared with other tasks of the same size: low is " + difficultyCriteria["low"] +
+		schema = strings.Replace(schema, `"properties": {`, `"properties": { "difficulty": { "type": "string", "enum": ["low", "medium", "high"] }, "difficulty_confidence": { "type": "number", "description": "How sure you are about the difficulty, from 0 (a guess) to 1 (certain)." },`, 1)
+		schema = strings.Replace(schema, `"required": ["tier", "confidence", "dissatisfied"]`, `"required": ["tier", "confidence", "dissatisfied", "difficulty", "difficulty_confidence"]`, 1)
+		prompt = "Also judge difficulty independently of tier. Compared with other tasks of the same size: low is " + difficultyCriteria["low"] +
 			" medium is " + difficultyCriteria["medium"] + " high is " + difficultyCriteria["high"] + "\n" + prompt
 	}
 	body := fmt.Sprintf(`{"model":%q,"max_tokens":400,%s,"messages":[{"role":"user","content":%s}]}`,
@@ -479,9 +476,20 @@ func (c *classifier) classifyPlain(ctx context.Context, q Question) (*Verdict, e
 func (c *classifier) classifyPlainOld(ctx context.Context, q Question) (*Verdict, error) {
 	var prompt strings.Builder
 	prompt.WriteString("You route a user's message to a coding assistant. " +
-		"Given numbered tiers and the user's message, answer with only the number of the tier that fits best.\n")
+		"Given numbered tiers and the user's message, choose the tier that fits best.")
+	if !c.difficulty {
+		prompt.WriteString(" Answer with only the number of the tier.")
+	}
+	prompt.WriteByte('\n')
 	for i, tier := range tierOrder {
 		fmt.Fprintf(&prompt, "%d. %s\n", i+1, q.Criteria[tier])
+	}
+	if c.difficulty {
+		prompt.WriteString("Judge a separate difficulty, compared with tasks of the same size:\n")
+		for i, difficulty := range difficultyOrder {
+			fmt.Fprintf(&prompt, "%d. %s\n", i+1, difficultyCriteria[string(difficulty)])
+		}
+		prompt.WriteString("Answer with exactly two digits: first the tier number, then the difficulty number. Example: 23 means balanced tier, high difficulty.\n")
 	}
 	prompt.WriteString(previousAnswerPart(q))
 	prompt.WriteString("\nMessage:\n" + q.Message)
@@ -491,9 +499,17 @@ func (c *classifier) classifyPlainOld(ctx context.Context, q Question) (*Verdict
 		return nil, err
 	}
 	v := &Verdict{Source: c.cfg.Classifier + "#plain"}
-	if i := strings.IndexAny(reply, "123"); i >= 0 {
-		v.Tier = tierOrder[reply[i]-'1']
-		v.TierConfidence = 1
+	digits := make([]int, 0, 2)
+	for _, r := range reply {
+		if r >= '1' && r <= '3' {
+			digits = append(digits, int(r-'1'))
+		}
+	}
+	if len(digits) > 0 {
+		v.Tier, v.TierConfidence = tierOrder[digits[0]], 1
+	}
+	if c.difficulty && len(digits) > 1 {
+		v.Difficulty, v.DifficultyConf = difficultyOrder[digits[1]], 1
 	}
 
 	if q.PreviousTier == "" {

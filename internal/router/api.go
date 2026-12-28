@@ -250,8 +250,8 @@ func (d *Deps) Decide(ctx context.Context, in DecideInput) Decided {
 		res.Shadow, res.Tier = true, cfg.Experiment.ControlTier
 		ev.Kind, ev.ShadowTier = "shadow", decision.Tier
 	}
-	// no sure answer, or the control arm: the tier's own group
-	if classified != nil && !res.Shadow && len(cfg.Tiers[res.Tier].DifficultyGroups) > 0 && classified.DifficultyConf >= pc.TierMin {
+	// A control turn or unusable/low-confidence difficulty uses the tier's base group.
+	if classified != nil && !res.Shadow && len(cfg.Tiers[res.Tier].DifficultyGroups) > 0 && validDifficulty(classified.Difficulty) && classified.DifficultyConf >= pc.TierMin {
 		res.Difficulty, ev.Difficulty = classified.Difficulty, classified.Difficulty
 	}
 	d.log(ev)

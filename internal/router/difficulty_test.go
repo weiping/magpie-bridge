@@ -90,7 +90,7 @@ func TestRouteKeepsTheWrapperGroup(t *testing.T) {
 func TestClassifierAsksDifficultyInTheSameRequest(t *testing.T) {
 	for _, c := range []struct{ model, reply string }{
 		{jevClassifier, `{"answers":{"tier":{"choice":"balanced","confidence":0.8},"difficulty":{"choice":"high","confidence":0.7}}}`},
-		{"p/m", `{"tier":"balanced","confidence":0.7,"dissatisfied":0,"difficulty":"high"}`},
+		{"p/m", `{"tier":"balanced","confidence":0.7,"dissatisfied":0,"difficulty":"high","difficulty_confidence":0.7}`},
 	} {
 		var bodies []string
 		f := askFunc(func(_ context.Context, _, body string) (string, error) {
@@ -114,9 +114,38 @@ func TestClassifierAsksDifficultyInTheSameRequest(t *testing.T) {
 		if len(bodies) != 1 || !json.Valid([]byte(bodies[0])) || !strings.Contains(bodies[0], `"difficulty"`) {
 			t.Fatalf("%s bodies: %v", c.model, bodies)
 		}
+		if c.model == "p/m" && !strings.Contains(bodies[0], `"difficulty_confidence"`) {
+			t.Fatalf("plain schema lacks independent difficulty confidence: %s", bodies[0])
+		}
 		if v.Difficulty != DifficultyHigh || v.DifficultyConf != 0.7 {
 			t.Fatalf("%s verdict: %+v", c.model, v)
 		}
+	}
+}
+
+func TestPlainFallbackClassifiesDifficultyWithTier(t *testing.T) {
+	var bodies []string
+	f := askFunc(func(_ context.Context, _, body string) (string, error) {
+		bodies = append(bodies, body)
+		if strings.Contains(body, `"response_format"`) {
+			return "", errClassify
+		}
+		return "23", nil
+	})
+	cfg := testConfig("p/m")
+	cfg.Tiers[TierBalanced] = TierCfg{DifficultyGroups: map[Difficulty]string{DifficultyLow: "g"}}
+	v, err := NewClassifier(cfg, f.ask).Classify(context.Background(), Question{Message: "x", Criteria: testCriteria})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("requests = %d, bodies = %q", len(bodies), bodies)
+	}
+	if !strings.Contains(bodies[1], "difficulty") {
+		t.Fatalf("fallback body lacks difficulty: %q", bodies[1])
+	}
+	if v.Tier != TierBalanced || v.Difficulty != DifficultyHigh || v.DifficultyConf != 1 {
+		t.Fatalf("verdict: %+v", v)
 	}
 }
 
