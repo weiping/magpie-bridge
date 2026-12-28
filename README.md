@@ -191,6 +191,7 @@ mbridge router check                  # 检查分组是否齐全、上下文窗�
 | `listen` | `127.0.0.1:3426` | mbridge 的监听地址 |
 | `magpie_url` | `http://127.0.0.1:3425` | 官方 magpie 网关的地址 |
 | `tiers.<档>.group` | — | 该档对应的网关路由组 |
+| `tiers.balanced.difficulty_groups`、`tiers.performance.difficulty_groups` | — | 可选的低/中/高难度包装组映射；省略时仍走该档原组。`mb-fast` 不做组内难度分流 |
 | `tiers.<档>.claude_alias` | — | Claude Code 侧的别名映射（`haiku`/`sonnet`/`opus`） |
 | `tiers.<档>.criteria` | — | 交给分类器的选档标准（自然语言） |
 | `default_tier` | `balanced` | 分类失败或不可信时的落档（规则 R8） |
@@ -211,6 +212,27 @@ mbridge router check                  # 检查分组是否齐全、上下文窗�
 | `experiment.router_percent` | `50` | 走路由的会话比例（0–100，其余走对照组） |
 | `experiment.control_tier` | `performance` | 对照组钉死的档位 |
 | `experiment.salt` | init 随机生成 | 分组哈希的盐，**写死后不要改**，否则实验前后不可比 |
+
+#### 同一档位内按难度选模型
+
+`difficulty_groups` 的键是 `low`、`medium`、`high`，值是 Magpie 包装组名。例如：
+
+```json
+"balanced": {
+  "group": "mb-balanced",
+  "difficulty_groups": {
+    "low": "mb-balanced-low",
+    "medium": "mb-balanced-medium",
+    "high": "mb-balanced-high"
+  },
+  "claude_alias": "sonnet",
+  "criteria": "…"
+}
+```
+
+mbridge 把分类器原始的 `fast`、`balanced`、`performance` 对应到低、中、高难度；它与会话策略最终选出的外层档位分开，因此沿用 `mb-perf` 的会话仍可在该组内按本轮难度选成员。分类失败或规则没有调用分类器时，用最终档位映射难度。
+
+每个包装组应按首选能力、后备能力的顺序嵌套能力组。能力组继续用自己的 Magpie 配额路由；包装组用 `routing=order` 执行下一组回退。按当前模型清单划分低/中/高能力组并配置回退顺序后，再把包装组名填入 `router.json`。未配置时保持原来的 `mb-balanced` / `mb-perf` 路由。`mbridge router check` 会检查这些组；`--yes` 会向配置组发真实请求并计费。
 
 配置无效时路由自动降级：mbridge 照常启动，代理只做透传，`group/mbridge` 由 magpie 按顺序落到 balanced。`mbridge router status` 会报告具体的配置错误。
 

@@ -21,9 +21,10 @@ type HintKey struct {
 
 // Hint is a stored /turn decision, waiting for its request.
 type Hint struct {
-	Key  HintKey
-	Tier Tier
-	At   time.Time
+	Key        HintKey
+	Tier       Tier
+	Difficulty Difficulty
+	At         time.Time
 }
 
 // Hints stores /turn hints for the gateway hook. Entries live 120 seconds

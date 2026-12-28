@@ -10,24 +10,23 @@ import (
 	"github.com/weiping/magpie-bridge/internal/wire"
 )
 
-// stickyTurn is the router's own in-turn record: within a turn every
-// request keeps the tier the turn began with (§6.3's stickiness).
+// stickyTurn keeps the tier and difficulty chosen at the start of a turn.
 type stickyTurn struct {
-	turn int
-	tier string
-	at   time.Time
+	turn       int
+	tier       string
+	difficulty Difficulty
+	at         time.Time
 }
 
-// Route is what the router decided for a request of the router group:
-// the tier, the group to send it to (group/mb-…), why, and whether a hint
-// stored by /turn answered.
+// Route is the tier, difficulty, destination group, and reason for a request.
 type Route struct {
-	Tier   Tier
-	Group  string
-	Reason string
-	Source string // jev | llm | default | hint | held
-	Arm    string // router | control
-	Hint   bool
+	Tier       Tier
+	Difficulty Difficulty
+	Group      string
+	Reason     string
+	Source     string // jev | llm | default | hint | held
+	Arm        string // router | control
+	Hint       bool
 }
 
 // Router decides the router group's requests (SP8: called by mbridge's
@@ -93,15 +92,15 @@ func (r *Router) Route(ctx context.Context, h http.Header, body []byte, req *wir
 	st, had := r.sticky[key]
 	r.mu.Unlock()
 	if had && st.turn == turn && time.Since(st.at) < time.Hour {
-		return routeFor(cfg, Route{Tier: Tier(st.tier), Reason: "R-held", Source: "held"})
+		return routeFor(cfg, Route{Tier: Tier(st.tier), Difficulty: st.difficulty, Reason: "R-held", Source: "held"})
 	}
 
 	// a new turn: a stored hint first (§6.5's (a)–(c)), else decide here
 	turnID := CodexTurnID(h, body)
 	if hint, ok := r.deps.Hints.Take(HintKey{Session: session, TurnID: turnID, PromptHash: PromptHash(wire.UserText(req))}); ok {
-		r.hold(key, turn, string(hint.Tier))
+		r.hold(key, turn, string(hint.Tier), hint.Difficulty)
 		_ = r.deps.Log(Event{Kind: "hint_consumed", Session: session, Tier: hint.Tier, LatencyMs: 0})
-		return routeFor(cfg, Route{Tier: hint.Tier, Reason: "hint", Source: "hint", Hint: true})
+		return routeFor(cfg, Route{Tier: hint.Tier, Difficulty: hint.Difficulty, Reason: "hint", Source: "hint", Hint: true})
 	}
 
 	if harness == "" {
@@ -116,15 +115,15 @@ func (r *Router) Route(ctx context.Context, h http.Header, body []byte, req *wir
 		Prompt: prompt, TurnID: turnID, FirstWords: words,
 		PreviousAnswer: wire.PreviousAnswer(req), // SP11
 	})
-	r.hold(key, turn, string(res.Tier))
-	return routeFor(cfg, Route{Tier: res.Tier, Reason: res.Reason, Source: res.Source, Arm: res.Arm})
+	r.hold(key, turn, string(res.Tier), res.Difficulty)
+	return routeFor(cfg, Route{Tier: res.Tier, Difficulty: res.Difficulty, Reason: res.Reason, Source: res.Source, Arm: res.Arm})
 }
 
-// hold remembers the turn's tier for the requests that follow in it.
-func (r *Router) hold(key string, turn int, tier string) {
+// hold remembers the turn's tier and difficulty for its follow-up requests.
+func (r *Router) hold(key string, turn int, tier string, difficulty Difficulty) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.sticky[key] = stickyTurn{turn: turn, tier: tier, at: time.Now()}
+	r.sticky[key] = stickyTurn{turn: turn, tier: tier, difficulty: difficulty, at: time.Now()}
 	if len(r.sticky) > 4096 {
 		now := time.Now()
 		for k, st := range r.sticky {
@@ -142,7 +141,7 @@ func routeFor(cfg Config, rt Route) (Route, bool) {
 	if !ok {
 		return Route{}, false
 	}
-	rt.Group = magpie.GroupPrefix + tc.Group
+	rt.Group = magpie.GroupPrefix + tc.GroupFor(rt.Difficulty)
 	return rt, true
 }
 

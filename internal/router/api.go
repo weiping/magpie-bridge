@@ -55,6 +55,7 @@ type DecideInput struct {
 // Decided is Decide's result, with what the response and event carry.
 type Decided struct {
 	Tier       Tier
+	Difficulty Difficulty
 	Reason     string
 	Source     string // jev | llm | default
 	Confidence float64
@@ -214,6 +215,7 @@ func (d *Deps) Decide(ctx context.Context, in DecideInput) Decided {
 	}
 	if classified != nil {
 		res.Confidence = classified.TierConfidence
+		res.Difficulty = difficultyForTier(classified.Tier)
 	}
 	turnID := in.TurnID
 	if turnID == "" {
@@ -248,6 +250,9 @@ func (d *Deps) Decide(ctx context.Context, in DecideInput) Decided {
 	if arm == "control" {
 		res.Shadow, res.Tier = true, cfg.Experiment.ControlTier
 		ev.Kind, ev.ShadowTier = "shadow", decision.Tier
+	}
+	if res.Difficulty == "" {
+		res.Difficulty = difficultyForTier(res.Tier)
 	}
 	d.log(ev)
 	d.noteLive(in.Key, ev)
@@ -420,11 +425,13 @@ func (d *Deps) turn(w http.ResponseWriter, r *http.Request) {
 	}
 	res := d.Decide(r.Context(), in)
 	if req.StoreHint {
-		d.Hints.Put(Hint{Key: HintKey{Session: req.Session, TurnID: req.TurnID, PromptHash: hash}, Tier: res.Tier})
+		d.Hints.Put(Hint{Key: HintKey{Session: req.Session, TurnID: req.TurnID, PromptHash: hash}, Tier: res.Tier, Difficulty: res.Difficulty})
 	}
+	tier := d.Config.Tiers[res.Tier]
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tier":         res.Tier,
-		"group":        "group/" + d.Config.Tiers[res.Tier].Group,
+		"difficulty":   res.Difficulty,
+		"group":        "group/" + tier.GroupFor(res.Difficulty),
 		"claude_alias": d.Config.Tiers[res.Tier].ClaudeAlias,
 		"reason":       res.Reason,
 		"source":       res.Source,

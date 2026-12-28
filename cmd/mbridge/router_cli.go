@@ -467,29 +467,34 @@ func routerCheck(args []string) error {
 		byID[m.ID] = m
 	}
 	windows := map[router.Tier]int{router.TierFast: 128000, router.TierBalanced: 200000}
-	tierMax := map[router.Tier]int{}
+	tierMax, perfMin := map[router.Tier]int{}, 0
 	for _, tier := range []router.Tier{router.TierFast, router.TierBalanced, router.TierPerformance} {
-		id := magpie.GroupPrefix + cfg.Tiers[tier].Group
-		m, ok := byID[id]
-		if !ok {
-			explainUnlisted(context.Background(), magpieFor(), string(tier)+" group", cfg.Tiers[tier].Group)
-			failed = true
-			continue
-		}
-		if w := m.Context; w > 0 {
-			if tier != router.TierPerformance && w < windows[tier] {
-				fmt.Println(amber.Render("✗"), tier, "window too small:", id, w)
+		for _, group := range configuredTierGroups(cfg.Tiers[tier]) {
+			id := magpie.GroupPrefix + group
+			m, ok := byID[id]
+			if !ok {
+				explainUnlisted(context.Background(), magpieFor(), string(tier)+" group", group)
 				failed = true
+				continue
 			}
-			tierMax[tier] = w
+			if w := m.Context; w > 0 {
+				if tier != router.TierPerformance && w < windows[tier] {
+					fmt.Println(amber.Render("✗"), tier, "window too small:", id, w)
+					failed = true
+				}
+				tierMax[tier] = max(tierMax[tier], w)
+				if tier == router.TierPerformance && (perfMin == 0 || w < perfMin) {
+					perfMin = w
+				}
+			}
+			fmt.Println(green.Render("✓"), tier, "group", id)
 		}
-		fmt.Println(green.Render("✓"), tier, "group", id)
 	}
 	// within 5% is the same window written two ways: 1M as 1,000,000 or
 	// 1,048,576 (10-11: k3 against deepseek)
-	others, perf := max(tierMax[router.TierFast], tierMax[router.TierBalanced]), tierMax[router.TierPerformance]
-	if perf > 0 && perf*100 < others*95 {
-		fmt.Println(amber.Render("✗"), "performance window below the other tiers' max:", perf, "<", others,
+	others := max(tierMax[router.TierFast], tierMax[router.TierBalanced])
+	if perfMin > 0 && perfMin*100 < others*95 {
+		fmt.Println(amber.Render("✗"), "performance window below the other tiers' max:", perfMin, "<", others,
 			muted.Render("· a long conversation that fits fast or balanced may not fit performance; give mb-perf a member with a window as big"))
 		failed = true
 	}
@@ -506,6 +511,18 @@ func routerCheck(args []string) error {
 	return nil
 }
 
+func configuredTierGroups(tc router.TierCfg) []string {
+	groups := []string{tc.Group}
+	variants := make([]string, 0, len(tc.DifficultyGroups))
+	for _, group := range tc.DifficultyGroups {
+		if group != tc.Group && !slices.Contains(variants, group) {
+			variants = append(variants, group)
+		}
+	}
+	slices.Sort(variants)
+	return append(groups, variants...)
+}
+
 // routerCheckLive is §4.6's billable half: 20 tool-carrying requests per
 // primary and failover member, over Anthropic Messages and OpenAI
 // Responses, through the running gateway so the real translation path is
@@ -517,14 +534,16 @@ func routerCheckLive(cfg router.Config) error {
 	}
 	fmt.Println(amber.Render("!"), "live check: real requests to configured providers, billed to them")
 	for _, tier := range []router.Tier{router.TierFast, router.TierBalanced, router.TierPerformance} {
-		// the tier's group as agents reach it: magpie fails over within it
-		m := magpie.GroupPrefix + cfg.Tiers[tier].Group
-		for _, proto := range []string{"anthropic", "responses"} {
-			if err := routerProbeMember(cfg.MagpieURL, m, proto); err != nil {
-				return fmt.Errorf("%s (%s over %s): %v", tier, m, proto, err)
+		for _, group := range configuredTierGroups(cfg.Tiers[tier]) {
+			// the tier's group as agents reach it: magpie fails over within it
+			m := magpie.GroupPrefix + group
+			for _, proto := range []string{"anthropic", "responses"} {
+				if err := routerProbeMember(cfg.MagpieURL, m, proto); err != nil {
+					return fmt.Errorf("%s (%s over %s): %v", tier, m, proto, err)
+				}
 			}
+			fmt.Println(green.Render("✓"), "live:", tier, m)
 		}
-		fmt.Println(green.Render("✓"), "live:", tier, m)
 	}
 	return nil
 }

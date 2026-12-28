@@ -10,6 +10,28 @@ const (
 	TierPerformance Tier = "performance"
 )
 
+// Difficulty is the classifier's raw tier mapped to low, medium, or high.
+type Difficulty string
+
+const (
+	DifficultyLow    Difficulty = "low"
+	DifficultyMedium Difficulty = "medium"
+	DifficultyHigh   Difficulty = "high"
+)
+
+func difficultyForTier(tier Tier) Difficulty {
+	switch tier {
+	case TierFast:
+		return DifficultyLow
+	case TierBalanced:
+		return DifficultyMedium
+	case TierPerformance:
+		return DifficultyHigh
+	default:
+		return ""
+	}
+}
+
 type Verdict struct {
 	Tier           Tier
 	TierConfidence float64 // 0–1

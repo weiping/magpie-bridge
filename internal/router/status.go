@@ -41,9 +41,10 @@ type PageExperiment struct {
 
 // PageTier is one tier's configuration.
 type PageTier struct {
-	Group       string `json:"group"`
-	ClaudeAlias string `json:"claude_alias"`
-	Criteria    string `json:"criteria"`
+	Group            string                `json:"group"`
+	DifficultyGroups map[Difficulty]string `json:"difficulty_groups,omitempty"`
+	ClaudeAlias      string                `json:"claude_alias"`
+	Criteria         string                `json:"criteria"`
 }
 
 // PageConfig is router.json as it is in force: the values with the
@@ -98,7 +99,7 @@ func (c Config) PageView() PageConfig {
 		pc.FixedAgents[agent] = tier
 	}
 	for tier, tc := range c.Tiers {
-		pc.Tiers[tier] = PageTier{Group: tc.Group, ClaudeAlias: tc.ClaudeAlias, Criteria: tc.Criteria}
+		pc.Tiers[tier] = PageTier{Group: tc.Group, DifficultyGroups: tc.DifficultyGroups, ClaudeAlias: tc.ClaudeAlias, Criteria: tc.Criteria}
 	}
 	return pc
 }

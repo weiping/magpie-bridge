@@ -8,13 +8,21 @@ import (
 	"time"
 )
 
-// TierCfg is one tier of router.json: the magpie routing group it maps to,
-// the Claude Code model alias for it, and the criteria the classifier is
-// asked to judge by (project-level router.json may override criteria only).
+// TierCfg is one tier of router.json: its Magpie group, optional difficulty
+// wrappers, Claude Code model alias, and classifier criteria.
 type TierCfg struct {
-	Group       string `json:"group"`
-	ClaudeAlias string `json:"claude_alias"`
-	Criteria    string `json:"criteria"`
+	Group            string                `json:"group"`
+	DifficultyGroups map[Difficulty]string `json:"difficulty_groups,omitempty"`
+	ClaudeAlias      string                `json:"claude_alias"`
+	Criteria         string                `json:"criteria"`
+}
+
+// GroupFor returns the difficulty wrapper when configured, otherwise the base group.
+func (tc TierCfg) GroupFor(difficulty Difficulty) string {
+	if group := tc.DifficultyGroups[difficulty]; group != "" {
+		return group
+	}
+	return tc.Group
 }
 
 // Thresholds are the policy's numeric cut-offs, all in [0, 1], plus the
@@ -178,6 +186,16 @@ func (c Config) validate() error {
 		}
 		if tc.Group == "" {
 			return fmt.Errorf("tiers: %s has no group", tier)
+		}
+		if len(tc.DifficultyGroups) > 0 {
+			if tier == TierFast || len(tc.DifficultyGroups) != 3 {
+				return fmt.Errorf("tiers: %s difficulty_groups must define low, medium, and high", tier)
+			}
+			for _, difficulty := range []Difficulty{DifficultyLow, DifficultyMedium, DifficultyHigh} {
+				if tc.DifficultyGroups[difficulty] == "" {
+					return fmt.Errorf("tiers: %s difficulty_groups has no %s group", tier, difficulty)
+				}
+			}
 		}
 		if tc.ClaudeAlias == "" {
 			return fmt.Errorf("tiers: %s has no claude_alias", tier)

@@ -385,3 +385,12 @@ qq-v0.1.x 把 magpie 的数据放在 `~/.config/queqiao`（`appdir.SetName("queq
 - 终审列出的 13 条次要问题延后处理，见计划执行台账的 `minor (deferred)` 行。
 
 > 2026-10-10 补记：SP9 删除了迁移功能（queqiao 的包从未公开发布，没有需要迁移的用户），本文 §3.2 第 6 条与 §7.1 作废。见 [SP9 规格](2026-10-10-magpie-bridge-sp9-rename-design.md)。
+
+## 2026-12-28 补充：同组内按难度路由
+
+- `/turn` 和代理继续复用同一次分类结果：`fast / balanced / performance` 分别映射为 `low / medium / high` 难度；分类不可用时用最终选定档位映射为难度。R1、plan、直接压缩等没有分类的规则也走该回退。
+- `router.json` 的 `tiers.balanced` 与 `tiers.performance` 可选配置 `difficulty_groups`，分别为 `low`、`medium`、`high` 指向 Magpie 包装组。未配置时仍走原组；`mb-fast` 不参与难度分流。
+- `/turn` 增加 `difficulty` 字段，并把 `group` 返回为对应包装组。Hint 与代理轮内粘滞同时保存难度，保证 `/turn` 与实际模型请求落到同一包装组。
+- Magpie 侧保留现有 `mb-balanced` 的 pace 路由与 `mb-perf` 的 order 路由。新增包装组按首选能力组、后备能力组的顺序嵌套；每个能力组继续使用自己的账户/额度策略。能力分层及各难度的回退顺序需按现有模型清单单独配置，不覆盖原组。
+- Magpie 自定义策略只收到池名和账户/额度席位，没有候选模型身份或本轮难度。它可继续用于额度排序，但模型能力选择由 mbridge 提供难度、Magpie 包装组提供顺序回退完成；本项不新增 Magpie 插件或上游接口依赖。
+- 兼容性：没有 `difficulty_groups` 的旧 `router.json` 保持原有组路由；新 `/turn` 字段为附加字段，旧客户端可忽略。
