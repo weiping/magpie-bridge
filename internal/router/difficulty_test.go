@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -8,128 +9,124 @@ import (
 	"github.com/weiping/magpie-bridge/internal/wire"
 )
 
-// difficultyJSON is validJSON with the difficulty wrappers of the two
-// tiers that route inside a group.
-const difficultyJSON = `{
-  "version": 1,
-  "router_group": "mbridge",
-  "tiers": {
-    "fast":        { "group": "mb-fast",     "claude_alias": "haiku",  "criteria": "fast criteria" },
-    "balanced":    { "group": "mb-balanced", "claude_alias": "sonnet", "criteria": "balanced criteria",
-                     "difficulty_groups": { "low": "mb-balanced-low", "medium": "mb-balanced-medium", "high": "mb-balanced-high" } },
-    "performance": { "group": "mb-perf",     "claude_alias": "opus",   "criteria": "perf criteria",
-                     "difficulty_groups": { "low": "mb-perf-low", "medium": "mb-perf-medium", "high": "mb-perf-high" } }
-  },
-  "default_tier": "balanced",
-  "classifier": "local",
-  "classify_timeout_ms": 1500,
-  "thresholds": { "tier_min": 0.25, "dissatisfied_min": 0.7 },
-  "escalate_turns": 2,
-  "cache_ttl_seconds": 300
-}`
-
-func difficultyDeps(t *testing.T, verdict *Verdict) *Deps {
+func difficultyDeps(t *testing.T, verdict *Verdict) (*Deps, *[]Event) {
 	t.Helper()
-	cfg, err := Load(writeGlobal(t, difficultyJSON), "")
-	if err != nil {
-		t.Fatal(err)
+	d, _, events := testDeps(t, verdict)
+	for _, tier := range []Tier{TierBalanced, TierPerformance} {
+		tc := d.Config.Tiers[tier]
+		tc.DifficultyGroups = map[Difficulty]string{
+			DifficultyLow: tc.Group + "-low", DifficultyMedium: tc.Group + "-medium", DifficultyHigh: tc.Group + "-high",
+		}
+		d.Config.Tiers[tier] = tc
 	}
-	return &Deps{Config: cfg, Sessions: NewSessions(), Hints: NewHints(), Classify: &fakeClassifier{verdict: verdict}}
+	return d, events
 }
 
-// The classifier's raw tier picks the difficulty, and the difficulty picks
-// the wrapper group: a balanced classification with a high difficulty goes
-// to the high wrapper of the balanced tier.
+func turnGroup(t *testing.T, d *Deps) (string, string) {
+	t.Helper()
+	srv := testServer(d)
+	defer srv.Close()
+	res := postJSON(t, srv.URL+"/v1/bridge/turn", map[string]any{"session": "s1", "prompt": "hello", "harness": "pi"})
+	defer res.Body.Close()
+	var out struct {
+		Difficulty string `json:"difficulty"`
+		Group      string `json:"group"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out.Difficulty, out.Group
+}
+
 func TestTurnDifficultyPicksTheWrapperGroup(t *testing.T) {
-	d := difficultyDeps(t, &Verdict{Tier: TierBalanced, TierConfidence: 0.9})
+	for _, c := range []struct {
+		v          Verdict
+		diff, want string
+	}{
+		{Verdict{Tier: TierBalanced, TierConfidence: 0.9, Difficulty: DifficultyHigh, DifficultyConf: 0.8}, "high", "group/mb-balanced-high"},
+		{Verdict{Tier: TierPerformance, TierConfidence: 0.9, Difficulty: DifficultyLow, DifficultyConf: 0.8}, "low", "group/mb-perf-low"},
+		{Verdict{Tier: TierBalanced, TierConfidence: 0.9, Difficulty: DifficultyHigh, DifficultyConf: 0.1}, "", "group/mb-balanced"},
+		{Verdict{Tier: TierBalanced, TierConfidence: 0.9}, "", "group/mb-balanced"},
+		{Verdict{Tier: TierFast, TierConfidence: 0.9, Difficulty: DifficultyHigh, DifficultyConf: 0.8}, "", "group/mb-fast"},
+	} {
+		d, events := difficultyDeps(t, &c.v)
+		if diff, group := turnGroup(t, d); diff != c.diff || group != c.want {
+			t.Errorf("%+v: got %q %q", c.v, diff, group)
+		}
+		if got := string((*events)[0].Difficulty); got != c.diff {
+			t.Errorf("%+v: logged %q", c.v, got)
+		}
+	}
+	d, _ := difficultyDeps(t, &Verdict{Tier: TierBalanced, TierConfidence: 0.9, Difficulty: DifficultyHigh, DifficultyConf: 0.8})
+	d.Config.Experiment = ExperimentConfig{Enabled: true, RouterPercent: 0, ControlTier: TierPerformance, Salt: "s"}
+	if _, group := turnGroup(t, d); group != "group/mb-perf" {
+		t.Errorf("control arm routed to %q", group)
+	}
+}
+
+func TestRouteKeepsTheWrapperGroup(t *testing.T) {
+	d, _ := difficultyDeps(t, &Verdict{Tier: TierPerformance, TierConfidence: 0.9, Difficulty: DifficultyMedium, DifficultyConf: 0.9})
+	r := NewRouter(d)
+	first := irReq("fix it")
+	follow := &wire.Request{Messages: append(append([]wire.Message{}, first.Messages...),
+		wire.Message{Role: "assistant", Parts: []wire.Part{{Kind: wire.ToolCall}}},
+		wire.Message{Role: "user", Parts: []wire.Part{{Kind: wire.ToolResult}}})}
+	for _, req := range []*wire.Request{first, follow} {
+		if hit := route(r, hdr("s1"), req, "gateway"); hit.Group != "group/mb-perf-medium" {
+			t.Fatalf("hit: %+v", hit)
+		}
+	}
+
 	srv := testServer(d)
 	defer srv.Close()
-
-	res := postJSON(t, srv.URL+"/v1/bridge/turn", map[string]any{
-		"session": "s1", "prompt": "hello", "harness": "claude-code",
-	})
-	var out struct {
-		Tier       Tier   `json:"tier"`
-		Difficulty string `json:"difficulty"`
-		Group      string `json:"group"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
-		t.Fatal(err)
-	}
-	if out.Tier != TierBalanced || out.Difficulty != "medium" {
-		t.Fatalf("out: %+v", out)
-	}
-	if out.Group != "group/mb-balanced-medium" {
-		t.Fatalf("group: %q", out.Group)
+	postJSON(t, srv.URL+"/v1/bridge/turn", map[string]any{"session": "s2", "prompt": "fix it", "turn_id": "t-9", "store_hint": true}).Body.Close()
+	h := hdr("s2")
+	h.Set("x-codex-turn-metadata", `{"turn_id":"t-9"}`)
+	if hit := route(r, h, first, "codex"); !hit.Hint || hit.Group != "group/mb-perf-medium" {
+		t.Fatalf("hint hit: %+v", hit)
 	}
 }
 
-// A classification the policy does not adopt still carries its difficulty:
-// the tier is the session's, the difficulty is the request's.
-func TestTurnDifficultyFollowsTheClassifiedTier(t *testing.T) {
-	d := difficultyDeps(t, &Verdict{Tier: TierPerformance, TierConfidence: 0.9})
-	srv := testServer(d)
-	defer srv.Close()
-
-	res := postJSON(t, srv.URL+"/v1/bridge/turn", map[string]any{
-		"session": "s2", "prompt": "hello", "harness": "claude-code",
-	})
-	var out struct {
-		Difficulty string `json:"difficulty"`
-		Group      string `json:"group"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
-		t.Fatal(err)
-	}
-	if out.Difficulty != "high" || out.Group != "group/mb-perf-high" {
-		t.Fatalf("out: %+v", out)
-	}
-}
-
-// A hint carries the difficulty with it, so the request that follows the
-// /turn call lands in the same wrapper group.
-func TestRouteHintKeepsTheWrapperGroup(t *testing.T) {
-	d := difficultyDeps(t, &Verdict{Tier: TierPerformance, TierConfidence: 0.9})
-	req := irReq("fix it")
-	d.Hints.Put(Hint{Key: HintKey{Session: "s1", TurnID: "t-9", PromptHash: PromptHash(wire.UserText(req))},
-		Tier: TierPerformance, Difficulty: DifficultyHigh})
-	hit := route(NewRouter(d), hdr("s1"), req, "codex")
-	if hit.Group != "group/mb-perf-high" || hit.Difficulty != DifficultyHigh {
-		t.Fatalf("hit: %+v", hit)
+func TestClassifierAsksDifficultyInTheSameRequest(t *testing.T) {
+	for _, c := range []struct{ model, reply string }{
+		{jevClassifier, `{"answers":{"tier":{"choice":"balanced","confidence":0.8},"difficulty":{"choice":"high","confidence":0.7}}}`},
+		{"p/m", `{"tier":"balanced","confidence":0.7,"dissatisfied":0,"difficulty":"high"}`},
+	} {
+		var bodies []string
+		f := askFunc(func(_ context.Context, _, body string) (string, error) {
+			bodies = append(bodies, body)
+			return c.reply, nil
+		})
+		q := Question{Message: "x", Agent: "main", Criteria: testCriteria}
+		cfg := testConfig(c.model)
+		if _, err := NewClassifier(cfg, f.ask).Classify(context.Background(), q); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(bodies[0], "difficulty") {
+			t.Fatalf("%s asked difficulty unconfigured", c.model)
+		}
+		cfg.Tiers[TierBalanced] = TierCfg{DifficultyGroups: map[Difficulty]string{DifficultyLow: "g"}}
+		bodies = nil
+		v, err := NewClassifier(cfg, f.ask).Classify(context.Background(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(bodies) != 1 || !json.Valid([]byte(bodies[0])) || !strings.Contains(bodies[0], `"difficulty"`) {
+			t.Fatalf("%s bodies: %v", c.model, bodies)
+		}
+		if v.Difficulty != DifficultyHigh || v.DifficultyConf != 0.7 {
+			t.Fatalf("%s verdict: %+v", c.model, v)
+		}
 	}
 }
 
-// Without the wrappers a tier keeps its own group.
-func TestTurnWithoutDifficultyGroupsKeepsTheTierGroup(t *testing.T) {
-	d, _, _ := testDeps(t, &Verdict{Tier: TierBalanced, TierConfidence: 0.9})
-	srv := testServer(d)
-	defer srv.Close()
-
-	res := postJSON(t, srv.URL+"/v1/bridge/turn", map[string]any{
-		"session": "s1", "prompt": "hello", "harness": "claude-code",
-	})
-	var out struct {
-		Group string `json:"group"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
-		t.Fatal(err)
-	}
-	if out.Group != "group/mb-balanced" {
-		t.Fatalf("group: %q", out.Group)
-	}
-}
-
-// A wrapper map that does not name the three difficulties is a broken
-// config, not a silent fallback.
 func TestDifficultyGroupsMustNameTheThreeDifficulties(t *testing.T) {
 	for _, bad := range []string{
 		`{"tiers": {"fast": {"group": "g", "claude_alias": "f", "difficulty_groups": {"low": "x", "medium": "y", "high": "z"}}, "balanced": {"group": "g", "claude_alias": "b"}, "performance": {"group": "g", "claude_alias": "p"}}}`,
 		`{"tiers": {"fast": {"group": "g", "claude_alias": "f"}, "balanced": {"group": "g", "claude_alias": "b", "difficulty_groups": {"low": "x", "medium": "y"}}, "performance": {"group": "g", "claude_alias": "p"}}}`,
 	} {
-		if _, err := Load(writeGlobal(t, bad), ""); err == nil {
-			t.Fatalf("accepted: %s", bad)
-		} else if !strings.Contains(err.Error(), "difficulty_groups") {
-			t.Fatalf("error does not name the field: %v", err)
+		if _, err := Load(writeGlobal(t, bad), ""); err == nil || !strings.Contains(err.Error(), "difficulty_groups") {
+			t.Fatalf("%s: %v", bad, err)
 		}
 	}
 }

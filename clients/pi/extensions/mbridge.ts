@@ -176,11 +176,12 @@ export default function (pi: ExtensionAPI): void {
     }
     if (failShown) status?.("mbridge", undefined)
     failShown = false
-    if (out.tier === lastTier) return
     const target = ctx.modelRegistry.find(PROVIDER, out.group)
     if (target === undefined) return // tier group unknown to Pi: keep the model
-    lastAutoModel = modelKey(target)
     lastTier = out.tier
+    // one tier may name several groups, one per difficulty
+    if (modelKey(target) === lastAutoModel) return
+    lastAutoModel = modelKey(target)
     await pi.setModel(target)
   })
 

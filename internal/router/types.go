@@ -10,7 +10,7 @@ const (
 	TierPerformance Tier = "performance"
 )
 
-// Difficulty is the classifier's raw tier mapped to low, medium, or high.
+// Difficulty is how demanding a turn is among turns of its tier.
 type Difficulty string
 
 const (
@@ -19,17 +19,13 @@ const (
 	DifficultyHigh   Difficulty = "high"
 )
 
-func difficultyForTier(tier Tier) Difficulty {
-	switch tier {
-	case TierFast:
-		return DifficultyLow
-	case TierBalanced:
-		return DifficultyMedium
-	case TierPerformance:
-		return DifficultyHigh
-	default:
-		return ""
+// difficultyOf is s when it names a difficulty, else "".
+func difficultyOf(s string) Difficulty {
+	switch d := Difficulty(s); d {
+	case DifficultyLow, DifficultyMedium, DifficultyHigh:
+		return d
 	}
+	return ""
 }
 
 type Verdict struct {
@@ -37,6 +33,8 @@ type Verdict struct {
 	TierConfidence float64 // 0–1
 	Dissatisfied   float64 // noul 0–1
 	Compact        float64 // noul 0–1; probability message is a context compaction request
+	Difficulty     Difficulty
+	DifficultyConf float64
 	// Source names the model that gave the scores, with "#plain" when the
 	// fallback prompt was used (SP7 §4), e.g. "typesafe/jev-latest" or
 	// "deepseek/deepseek-flash#plain".

@@ -215,7 +215,6 @@ func (d *Deps) Decide(ctx context.Context, in DecideInput) Decided {
 	}
 	if classified != nil {
 		res.Confidence = classified.TierConfidence
-		res.Difficulty = difficultyForTier(classified.Tier)
 	}
 	turnID := in.TurnID
 	if turnID == "" {
@@ -251,8 +250,9 @@ func (d *Deps) Decide(ctx context.Context, in DecideInput) Decided {
 		res.Shadow, res.Tier = true, cfg.Experiment.ControlTier
 		ev.Kind, ev.ShadowTier = "shadow", decision.Tier
 	}
-	if res.Difficulty == "" {
-		res.Difficulty = difficultyForTier(res.Tier)
+	// no sure answer, or the control arm: the tier's own group
+	if classified != nil && !res.Shadow && len(cfg.Tiers[res.Tier].DifficultyGroups) > 0 && classified.DifficultyConf >= pc.TierMin {
+		res.Difficulty, ev.Difficulty = classified.Difficulty, classified.Difficulty
 	}
 	d.log(ev)
 	d.noteLive(in.Key, ev)
@@ -333,7 +333,7 @@ func (d *Deps) LiveCards(window time.Duration) []LiveCard {
 			card.ClassifyMs = ev.ClassifyMs
 		}
 		if tc, ok := d.Config.Tiers[s.Tier]; ok {
-			card.Group = tc.Group
+			card.Group = tc.GroupFor(events[s.Key].Difficulty)
 		}
 		cards = append(cards, card)
 	}
@@ -427,12 +427,12 @@ func (d *Deps) turn(w http.ResponseWriter, r *http.Request) {
 	if req.StoreHint {
 		d.Hints.Put(Hint{Key: HintKey{Session: req.Session, TurnID: req.TurnID, PromptHash: hash}, Tier: res.Tier, Difficulty: res.Difficulty})
 	}
-	tier := d.Config.Tiers[res.Tier]
+	tc := d.Config.Tiers[res.Tier]
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tier":         res.Tier,
 		"difficulty":   res.Difficulty,
-		"group":        "group/" + tier.GroupFor(res.Difficulty),
-		"claude_alias": d.Config.Tiers[res.Tier].ClaudeAlias,
+		"group":        "group/" + tc.GroupFor(res.Difficulty),
+		"claude_alias": tc.ClaudeAlias,
 		"reason":       res.Reason,
 		"source":       res.Source,
 		"confidence":   res.Confidence,

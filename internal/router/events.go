@@ -29,15 +29,16 @@ type Event struct {
 
 	// SP7 §5.1: the raw scores behind a decision. Pointers so a failed or
 	// absent reading is null (omitted) while a real 0 is written.
-	TurnID           string   `json:"turn_id,omitempty"`
-	ClassifiedTier   Tier     `json:"classified_tier,omitempty"`
-	TierConfidence   *float64 `json:"tier_confidence,omitempty"`
-	Dissatisfied     *float64 `json:"dissatisfied,omitempty"`
-	Compact          *float64 `json:"compact,omitempty"`
-	WouldReview      bool     `json:"would_review,omitempty"`
-	Unresolved       *float64 `json:"unresolved,omitempty"`
-	ReviewConfidence *float64 `json:"review_confidence,omitempty"`
-	Classifier       string   `json:"classifier,omitempty"`
+	TurnID           string     `json:"turn_id,omitempty"`
+	ClassifiedTier   Tier       `json:"classified_tier,omitempty"`
+	Difficulty       Difficulty `json:"difficulty,omitempty"`
+	TierConfidence   *float64   `json:"tier_confidence,omitempty"`
+	Dissatisfied     *float64   `json:"dissatisfied,omitempty"`
+	Compact          *float64   `json:"compact,omitempty"`
+	WouldReview      bool       `json:"would_review,omitempty"`
+	Unresolved       *float64   `json:"unresolved,omitempty"`
+	ReviewConfidence *float64   `json:"review_confidence,omitempty"`
+	Classifier       string     `json:"classifier,omitempty"`
 	// SP11: the classifier was given the reply before the prompt.
 	PreviousAnswer bool `json:"previous_answer,omitempty"`
 	// why the classification failed, when it did (R7-carry, R8-default)

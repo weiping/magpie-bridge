@@ -138,7 +138,7 @@ func collectStatus(ctx context.Context) statusReport {
 func statusGroups(cfg router.Config) []string {
 	want := []string{cfg.RouterGroup}
 	for _, tier := range []router.Tier{router.TierFast, router.TierBalanced, router.TierPerformance} {
-		want = append(want, cfg.Tiers[tier].Group)
+		want = append(want, configuredTierGroups(cfg.Tiers[tier])...)
 	}
 	return want
 }

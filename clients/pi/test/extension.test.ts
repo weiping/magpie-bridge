@@ -288,6 +288,20 @@ describe("mbridge extension", () => {
     expect(f.state.setModelCalls).toEqual(["magpie/group/mb-fast", "magpie/group/mb-balanced"])
   })
 
+  it("the same tier with another difficulty group switches to that group", async () => {
+    const f = fakePi()
+    f.state.models["magpie/group/mb-balanced-difficulty-high"] = { provider: "magpie", id: "group/mb-balanced-difficulty-high" }
+    gw(fetchMock, [
+      { tier: "balanced", group: "group/mb-balanced" },
+      { tier: "balanced", group: "group/mb-balanced-difficulty-high" },
+    ])
+    ;(await import("../extensions/mbridge.js")).default(f.pi as never)
+    f.fire("session_start", { type: "session_start", reason: "startup" })
+    await f.fire("before_agent_start", { type: "before_agent_start", prompt: "one" })
+    await f.fire("before_agent_start", { type: "before_agent_start", prompt: "two" })
+    expect(f.state.setModelCalls).toEqual(["magpie/group/mb-balanced", "magpie/group/mb-balanced-difficulty-high"])
+  })
+
   it("empty prompts skip /turn; a failed /turn never touches the model", async () => {
     const f = fakePi()
     fetchMock.mockRejectedValue(new Error("down"))

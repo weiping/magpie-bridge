@@ -20,7 +20,7 @@ Magpie Bridge 和官方 [magpie](https://github.com/yetone/magpie) 并排运行�
 | --- | --- | --- |
 | 守护进程（`mbridge serve`）：`/v1/bridge/*` 与 Codex、网关模式的代理（`internal/router/`、`internal/proxy/`） | 所有 Agent | 默认监听 3426 |
 | Claude Code 插件 `magpie-bridge`（`clients/claude-code/`） | Claude Code | 0.3.5，默认连 3426 |
-| Pi 包 `@weiping/pi-magpie-bridge`（`clients/pi/`） | Pi | 0.3.3，自报工具统计 |
+| Pi 包 `@weiping/pi-magpie-bridge`（`clients/pi/`） | Pi | 0.3.4，自报工具统计 |
 | Codex 插件 `magpie-bridge-codex`（`clients/codex/`） | Codex | 0.2.1，配合 `codex -p mbridge` |
 | OpenClaw 插件 `@weiping/openclaw-mbridge`（`clients/openclaw/`） | OpenClaw | 0.1.5，逐轮改写模型 |
 | 状态页 `http://127.0.0.1:3426/status`（mbridge 自己服务） | 所有 Agent | 进程、生效中的配置、正在选档的会话、分类器、分档统计 |
@@ -230,7 +230,7 @@ mbridge router check                  # 检查分组是否齐全、上下文窗�
 }
 ```
 
-mbridge 把分类器原始的 `fast`、`balanced`、`performance` 对应到低、中、高难度；它与会话策略最终选出的外层档位分开，因此沿用 `mb-perf` 的会话仍可在该组内按本轮难度选成员。分类失败或规则没有调用分类器时，用最终档位映射难度。
+配置后，分类器在同一次请求里多问一道难度题：与同规模任务相比，本轮是低、中还是高难度。没有难度答案、难度置信度低于 `thresholds.tier_min`，或会话在实验对照组时，走该档原组。Pi 需要 0.3.4 及以上，并要能在模型列表里看到这些包装组。
 
 每个包装组应按首选能力、后备能力的顺序嵌套能力组。能力组继续用自己的 Magpie 配额路由；包装组用 `routing=order` 执行下一组回退。按当前模型清单划分低/中/高能力组并配置回退顺序后，再把包装组名填入 `router.json`。未配置时保持原来的 `mb-balanced` / `mb-perf` 路由。`mbridge router check` 会检查这些组；`--yes` 会向配置组发真实请求并计费。
 

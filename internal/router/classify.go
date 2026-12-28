@@ -65,6 +65,8 @@ type classifier struct {
 	cfg Config
 	ask func(ctx context.Context, model, body string) (string, error)
 	jev bool
+	// difficulty: a tier routes by difficulty, so the same request asks it
+	difficulty bool
 
 	// noSchema[name] means the model rejected response_format (or failed
 	// twice to answer it) this process: it goes straight to the fallback
@@ -80,8 +82,12 @@ type classifier struct {
 // §5.4). ask sends one request: it receives the model id and the JSON
 // body string, returns the raw response body text.
 func NewClassifier(cfg Config, ask func(ctx context.Context, model, body string) (string, error)) Classifier {
-	return &classifier{cfg: cfg, ask: ask, jev: cfg.Classifier == jevClassifier || isClassifierGroup(cfg.Classifier),
+	c := &classifier{cfg: cfg, ask: ask, jev: cfg.Classifier == jevClassifier || isClassifierGroup(cfg.Classifier),
 		noSchema: map[string]bool{}, schemaBad: map[string]int{}}
+	for _, tc := range cfg.Tiers {
+		c.difficulty = c.difficulty || len(tc.DifficultyGroups) > 0
+	}
+	return c
 }
 
 // Classify answers one question, wrapping every ask in the configured
@@ -138,6 +144,19 @@ type jevReply struct {
 	Compact struct {
 		Noul float64 `json:"noul"`
 	} `json:"compact"`
+	Difficulty struct {
+		Choice     string  `json:"choice"`
+		Confidence float64 `json:"confidence"`
+	} `json:"difficulty"`
+}
+
+const difficultyInstr = "The `message` is what a user asked a coding assistant. " +
+	"Compared with other tasks of the same size, how demanding is it?"
+
+var difficultyCriteria = map[string]string{
+	"low":    "Among tasks of this size, a routine one: the approach is known and a mistake is cheap to spot and undo.",
+	"medium": "Among tasks of this size, an ordinary one: some judgment or care is needed, with a few ways to go wrong.",
+	"high":   "Among tasks of this size, a demanding one: subtle reasoning, hidden constraints, or a costly mistake.",
 }
 
 // jevAnswers is a System One reply's answers. A decision API gives them at
@@ -207,21 +226,25 @@ func (c *classifier) classifyJev(ctx context.Context, q Question) (*Verdict, err
 	for tier, text := range q.Criteria {
 		criteria[string(tier)] = text
 	}
-	body, err := json.Marshal(jevRequest{
-		Model: "jev-latest",
-		State: state,
-		Questions: map[string]jevQuestion{
-			"tier": {Type: "choice", Instructions: instructions, Criteria: criteria},
-			"dissatisfied": {
-				Type:         "noul",
-				Instructions: dissatisfied,
-			},
-			"compact": {
-				Type:         "noul",
-				Instructions: "The `message` is asking to compact, summarize, or reduce the conversation context or history.",
-			},
+	questions := map[string]jevQuestion{
+		"tier": {Type: "choice", Instructions: instructions, Criteria: criteria},
+		"dissatisfied": {
+			Type:         "noul",
+			Instructions: dissatisfied,
 		},
-	})
+		"compact": {
+			Type:         "noul",
+			Instructions: "The `message` is asking to compact, summarize, or reduce the conversation context or history.",
+		},
+	}
+	if c.difficulty {
+		d := difficultyInstr
+		if prev != "" {
+			d += " When the `message` only agrees to `previous_answer` or points at it, judge the work that reply proposes."
+		}
+		questions["difficulty"] = jevQuestion{Type: "choice", Instructions: d, Criteria: difficultyCriteria}
+	}
+	body, err := json.Marshal(jevRequest{Model: "jev-latest", State: state, Questions: questions})
 	if err != nil {
 		return nil, err
 	}
@@ -243,6 +266,8 @@ func (c *classifier) classifyJev(ctx context.Context, q Question) (*Verdict, err
 		TierConfidence: parsed.Tier.Confidence,
 		Dissatisfied:   parsed.Dissatisfied.Noul,
 		Compact:        parsed.Compact.Noul,
+		Difficulty:     difficultyOf(parsed.Difficulty.Choice),
+		DifficultyConf: parsed.Difficulty.Confidence,
 		Source:         c.cfg.Classifier,
 	}
 	if v.Compact == 0 && IsCompactPrompt(q.Message) {
@@ -357,6 +382,7 @@ func parseTierVerdict(body string) (*Verdict, error) {
 		Tier         string  `json:"tier"`
 		Confidence   float64 `json:"confidence"`
 		Dissatisfied float64 `json:"dissatisfied"`
+		Difficulty   string  `json:"difficulty"`
 	}
 	if err := json.Unmarshal([]byte(content), &v); err != nil {
 		return nil, fmt.Errorf("router: structured content: %v", err)
@@ -366,7 +392,8 @@ func parseTierVerdict(body string) (*Verdict, error) {
 	default:
 		return nil, fmt.Errorf("router: structured tier %q, not a tier", v.Tier)
 	}
-	return &Verdict{Tier: Tier(v.Tier), TierConfidence: clamp01(v.Confidence), Dissatisfied: clamp01(v.Dissatisfied)}, nil
+	return &Verdict{Tier: Tier(v.Tier), TierConfidence: clamp01(v.Confidence), Dissatisfied: clamp01(v.Dissatisfied),
+		Difficulty: difficultyOf(v.Difficulty), DifficultyConf: clamp01(v.Confidence)}, nil
 }
 
 func clamp01(f float64) float64 {
@@ -386,8 +413,15 @@ func (c *classifier) askPlainSchema(ctx context.Context, q Question) (*Verdict, 
 		fmt.Fprintf(&criteria, "%d. %s\n", i+1, q.Criteria[tier])
 	}
 	prompt := "You route a user's message to a coding assistant. Choose the tier that fits best.\n" + criteria.String() + previousAnswerPart(q) + "\nMessage:\n" + q.Message
+	schema := tierVerdictSchema
+	if c.difficulty {
+		schema = strings.Replace(schema, `"properties": {`, `"properties": { "difficulty": { "type": "string", "enum": ["low", "medium", "high"] },`, 1)
+		schema = strings.Replace(schema, `"required": [`, `"required": ["difficulty", `, 1)
+		prompt = "Also give the difficulty. Compared with other tasks of the same size: low is " + difficultyCriteria["low"] +
+			" medium is " + difficultyCriteria["medium"] + " high is " + difficultyCriteria["high"] + "\n" + prompt
+	}
 	body := fmt.Sprintf(`{"model":%q,"max_tokens":400,%s,"messages":[{"role":"user","content":%s}]}`,
-		c.cfg.Classifier, tierVerdictSchema, jsonString(prompt))
+		c.cfg.Classifier, schema, jsonString(prompt))
 	v, err := c.parseFrom(ctx, body)
 	if err != nil {
 		return nil, err
