@@ -22,12 +22,12 @@
 
 - **macOS / Linux**：
   ```bash
-  curl -fsSL https://raw.githubusercontent.com/weiping/mbridge/main/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/weiping/magpie-bridge/main/install.sh | sh
   ```
 
 - **Windows（PowerShell）**：
   ```powershell
-  irm https://raw.githubusercontent.com/weiping/mbridge/main/install.ps1 | iex
+  irm https://raw.githubusercontent.com/weiping/magpie-bridge/main/install.ps1 | iex
   ```
 
 ### 2. 初始化 magpie 路由组与配置
@@ -55,8 +55,8 @@ mbridge serve
 
 ```bash
 # 安装插件
-claude plugin marketplace add weiping/mbridge
-claude plugin install mbridge@mbridge
+claude plugin marketplace add weiping/magpie-bridge
+claude plugin install magpie-bridge@magpie-bridge
 ```
 
 项目配置：在项目根目录 `.claude/settings.json` 中配置：
@@ -70,8 +70,8 @@ claude plugin install mbridge@mbridge
 
 ```bash
 # 安装插件（推荐带 --sparse 避免克隆完整历史）
-codex plugin marketplace add weiping/mbridge --sparse .agents --sparse clients/codex
-codex plugin add mbridge@mbridge
+codex plugin marketplace add weiping/magpie-bridge --sparse .agents --sparse clients/codex
+codex plugin add magpie-bridge-codex@magpie-bridge
 ```
 
 启动与使用：

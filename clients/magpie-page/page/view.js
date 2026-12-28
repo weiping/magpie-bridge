@@ -443,8 +443,8 @@ function calibrationTable(c) {
     const s1 = el("div", { class: "guide-step" });
     s1.appendChild(el("div", { class: "step-title", text: isZh ? "1. 安装 mbridge 并注册自启服务" : "1. Install mbridge & register login service" }));
     const cmd1 = os === "windows"
-      ? "irm https://raw.githubusercontent.com/weiping/mbridge/main/install.ps1 | iex"
-      : "curl -fsSL https://raw.githubusercontent.com/weiping/mbridge/main/install.sh | sh";
+      ? "irm https://raw.githubusercontent.com/weiping/magpie-bridge/main/install.ps1 | iex"
+      : "curl -fsSL https://raw.githubusercontent.com/weiping/magpie-bridge/main/install.sh | sh";
     s1.appendChild(el("div", { class: "step-cmd" }, [el("pre", { text: cmd1 })]));
     steps1.appendChild(s1);
 
@@ -476,14 +476,14 @@ function calibrationTable(c) {
     // Claude Code
     const pClaude = el("div", { class: "guide-step" });
     pClaude.appendChild(el("div", { class: "step-title", text: "Claude Code（≥ v2.1.287）" }));
-    const cmdClaude = `# 1. 安装插件\nclaude plugin marketplace add weiping/mbridge\nclaude plugin install mbridge@mbridge\n\n# 2. 项目配置：在项目的 .claude/settings.json 中指定模型\n{\n  "model": "group/mbridge[1m]"\n}`;
+    const cmdClaude = `# 1. 安装插件\nclaude plugin marketplace add weiping/magpie-bridge\nclaude plugin install magpie-bridge@magpie-bridge\n\n# 2. 项目配置：在项目的 .claude/settings.json 中指定模型\n{\n  "model": "group/mbridge[1m]"\n}`;
     pClaude.appendChild(el("div", { class: "step-cmd" }, [el("pre", { text: cmdClaude })]));
     steps2.appendChild(pClaude);
 
     // Codex
     const pCodex = el("div", { class: "guide-step" });
     pCodex.appendChild(el("div", { class: "step-title", text: "Codex" }));
-    const cmdCodex = `# 1. 安装插件（使用 --sparse 避免拉取庞大历史）\ncodex plugin marketplace add weiping/mbridge --sparse .agents --sparse clients/codex\ncodex plugin add mbridge@mbridge\n\n# 2. 启动使用：通过 mbridge 配置文件启动\ncodex -p mbridge\n# 或在项目的 .codex/config.toml 中指定\nmodel = "group/mbridge"`;
+    const cmdCodex = `# 1. 安装插件（使用 --sparse 避免拉取庞大历史）\ncodex plugin marketplace add weiping/magpie-bridge --sparse .agents --sparse clients/codex\ncodex plugin add magpie-bridge-codex@magpie-bridge\n\n# 2. 启动使用：通过 mbridge 配置文件启动\ncodex -p mbridge\n# 或在项目的 .codex/config.toml 中指定\nmodel = "group/mbridge"`;
     pCodex.appendChild(el("div", { class: "step-cmd" }, [el("pre", { text: cmdCodex })]));
     steps2.appendChild(pCodex);
 
