@@ -393,4 +393,6 @@ qq-v0.1.x 把 magpie 的数据放在 `~/.config/queqiao`（`appdir.SetName("queq
 - `/turn` 增加 `difficulty` 字段，并把 `group` 返回为对应包装组。Hint 与代理轮内粘滞同时保存难度，保证 `/turn` 与实际模型请求落到同一包装组。
 - Magpie 侧保留现有 `mb-balanced` 的 pace 路由与 `mb-perf` 的 order 路由。新增包装组按首选能力组、后备能力组的顺序嵌套；每个能力组继续使用自己的账户/额度策略。能力分层及各难度的回退顺序需按现有模型清单单独配置，不覆盖原组。
 - Magpie 自定义策略只收到池名和账户/额度席位，没有候选模型身份或本轮难度。它可继续用于额度排序，但模型能力选择由 mbridge 提供难度、Magpie 包装组提供顺序回退完成；本项不新增 Magpie 插件或上游接口依赖。
+- `mbridge router init-difficulty-groups` 显式 GET `https://aihot.news/leaderboard.md`，按 1–10 名高、11–20 名中、21 名以后低重新分桶当前 `mb-balanced` 与 `mb-perf` 成员；榜单未收录的成员归低档。随后创建或替换六个 `*-rank-*` 能力组、六个 `*-difficulty-*` 顺序回退组，最后只更新 `router.json` 的 balanced / performance `difficulty_groups`。原基础组不修改。
+- 命令先验证榜单、配置、基础组和六个非空能力桶，再开始写 Magpie；抓取或预检失败时不写组。Magpie 不提供跨组事务，写入中途失败时可重跑命令完成对账。
 - 兼容性：没有 `difficulty_groups` 的旧 `router.json` 保持原有组路由；新 `/turn` 字段为附加字段，旧客户端可忽略。

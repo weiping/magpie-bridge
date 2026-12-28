@@ -32,7 +32,7 @@ func TestNoMagpieDependency(t *testing.T) {
 
 func TestCLIListsOnlyItsCommands(t *testing.T) {
 	for _, want := range []string{"mbridge serve", "mbridge service", "mbridge status",
-		"mbridge router init", "mbridge router report", "mbridge router calibrate", "mbridge hook", "mbridge update", "mbridge version"} {
+		"mbridge router init", "mbridge router init-difficulty-groups", "mbridge router report", "mbridge router calibrate", "mbridge hook", "mbridge update", "mbridge version"} {
 		if !strings.Contains(usageText, want) {
 			t.Errorf("help lacks %q", want)
 		}

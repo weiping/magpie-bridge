@@ -37,14 +37,16 @@ func magpieFor() *magpie.Client {
 	return newMagpie(url)
 }
 
-// routerCmd is `mbridge router <init|status|check>` (spec §6.6).
+// routerCmd is `mbridge router <init|init-difficulty-groups|status|check>` (spec §6.6).
 func routerCmd(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("mbridge router takes init, status, check, report or calibrate")
+		return fmt.Errorf("mbridge router takes init, init-difficulty-groups, status, check, report or calibrate")
 	}
 	switch args[0] {
 	case "init":
 		return routerInit(args[1:])
+	case "init-difficulty-groups":
+		return routerInitDifficultyGroups(args[1:])
 	case "status": // `mbridge status` is the same
 		return statusCmd(args[1:])
 	case "check":
@@ -56,7 +58,7 @@ func routerCmd(args []string) error {
 	case "serve": // the fork's spelling, kept as an alias of `mbridge serve`
 		return serveCmd(args[1:])
 	}
-	return fmt.Errorf("mbridge router takes init, status, check, report or calibrate, not %q", args[0])
+	return fmt.Errorf("mbridge router takes init, init-difficulty-groups, status, check, report or calibrate, not %q", args[0])
 }
 
 // routerJSONPath is ~/.config/magpie-bridge/router.json.

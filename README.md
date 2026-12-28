@@ -58,11 +58,12 @@ Magpie Bridge 和官方 [magpie](https://github.com/yetone/magpie) 并排运行�
 3. **建档位并接上 Agent**：
 
    ```sh
-   mbridge router init --preset cn --groups-only   # 在 magpie 里建四个档位组和一个分类器组，写 router.json（还有 frontier、anthropic 预设）
+   mbridge router init --preset cn --groups-only   # 在 magpie 里建四个基础路由组和一个分类器组，写 router.json（还有 frontier、anthropic 预设）
    magpie claude group/mbridge                     # Claude Code 的 base URL 和模型指到 magpie
    cd ~/code/your-project
    mbridge router init --preset cn                 # 接好 Claude Code（本项目）、Codex 和 Pi
    mbridge status                                  # magpie、mbridge、分组是否齐全，最近的决策
+   mbridge router init-difficulty-groups           # 按 AIHOT 最新排名重建六个能力组和六个难度回退组
    mbridge router check                            # 分组在不在、上下文窗口够不够（加 --yes 再发真实请求，会计费）
    ```
 
@@ -195,7 +196,7 @@ mbridge router check                  # 检查分组是否齐全、上下文窗�
 | `tiers.<档>.claude_alias` | — | Claude Code 侧的别名映射（`haiku`/`sonnet`/`opus`） |
 | `tiers.<档>.criteria` | — | 交给分类器的选档标准（自然语言） |
 | `default_tier` | `balanced` | 分类失败或不可信时的落档（规则 R8） |
-| `classifier` | `mb-classifier` | 分类器：magpie 路由组名（`mb-classifier`，见下节）、`typesafe/jev-latest`，或任意 `provider/model`。普通模型用结构化输出给出档位置信度与不满分数（实测 Kimi 支持）；厂商拒绝 `response_format` 时（如 DeepSeek 返回 400）退回只回编号的提示词，此时置信度按回答是否合法记 1/0，事件里的 `classifier` 标 `#plain` |
+| `classifier` | `mb-classifier` | 分类器：magpie 路由组名（`mb-classifier`，见下节）、`typesafe/jev-latest`，或任意 `provider/model`。配置难度分组时，同一次分类请求同时返回档位和难度；普通模型走结构化输出，厂商拒绝 `response_format` 时退回纯文本提示词，事件里的 `classifier` 标 `#plain` |
 | `classify_timeout_ms` | `2500` | 分类超时；超时该轮落默认档，下一轮补偿。三个 Agent 插件等 `/turn` 的时间随它走：本值加 500ms，限定在 1500–30000ms 之间（Claude Code 插件的 hook 10s 就停，它的窗口仍是 1500–8000ms） |
 | `thresholds.tier_min` | `0.25` | 分类结果的最低置信度（R5）。0.4 时三到五成的分类结果被判为不可信而丢弃，R7 沿用上一档，到了 performance 的会话就回不来 |
 | `thresholds.dissatisfied_min` | `0.7` | 「用户在说上一轮不对」的判定阈值（R3 升档） |
@@ -221,9 +222,9 @@ mbridge router check                  # 检查分组是否齐全、上下文窗�
 "balanced": {
   "group": "mb-balanced",
   "difficulty_groups": {
-    "low": "mb-balanced-low",
-    "medium": "mb-balanced-medium",
-    "high": "mb-balanced-high"
+    "low": "mb-balanced-difficulty-low",
+    "medium": "mb-balanced-difficulty-medium",
+    "high": "mb-balanced-difficulty-high"
   },
   "claude_alias": "sonnet",
   "criteria": "…"
@@ -231,6 +232,16 @@ mbridge router check                  # 检查分组是否齐全、上下文窗�
 ```
 
 配置后，分类器在同一次请求里多问一道难度题：与同规模任务相比，本轮是低、中还是高难度。没有难度答案、难度置信度低于 `thresholds.tier_min`，或会话在实验对照组时，走该档原组。Pi 需要 0.3.4 及以上，并要能在模型列表里看到这些包装组。
+
+一键按当前榜单重建能力组和包装组：
+
+```sh
+mbridge router init-difficulty-groups
+```
+
+命令读取 AIHOT 的 Markdown 榜单，按第 1–10 名为高、第 11–20 名为中、第 21 名以后为低，把当前 balanced / performance 基础组成员重新分桶；未上榜的成员放低档。然后创建或替换六个 `*-rank-*` 能力组及六个 `*-difficulty-*` 包装组，并只更新 `router.json` 中 balanced / performance 的映射。基础组本身不改。榜单无法读取、配置无效或任何一个能力桶为空时，命令在写组前退出。
+
+这是覆盖更新命令，每次运行都会按新榜单刷新这 12 个专用组。执行 `mbridge router init --force` 会重写默认 `router.json` 并清除难度映射；之后再运行本命令即可恢复。
 
 每个包装组应按首选能力、后备能力的顺序嵌套能力组。能力组继续用自己的 Magpie 配额路由；包装组用 `routing=order` 执行下一组回退。按当前模型清单划分低/中/高能力组并配置回退顺序后，再把包装组名填入 `router.json`。未配置时保持原来的 `mb-balanced` / `mb-perf` 路由。`mbridge router check` 会检查这些组；`--yes` 会向配置组发真实请求并计费。
 
