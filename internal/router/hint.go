@@ -17,6 +17,9 @@ type HintKey struct {
 	Session    string
 	TurnID     string
 	PromptHash string
+	// BySession: the session's next turn, whatever its text. Alma sends no
+	// turn id and wraps the user's words in context of its own.
+	BySession bool
 }
 
 // Hint is a stored /turn decision, waiting for its request.
@@ -73,6 +76,13 @@ func (h *Hints) Take(k HintKey) (Hint, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := hintClock()
+	if k.Session != "" && k.BySession {
+		if hint, ok := h.takeWhere(now, func(key HintKey) bool {
+			return key.BySession && key.Session == k.Session
+		}); ok {
+			return hint, true
+		}
+	}
 	if k.Session != "" && k.TurnID != "" {
 		if hint, ok := h.takeWhere(now, func(key HintKey) bool {
 			return key.Session == k.Session && key.TurnID == k.TurnID

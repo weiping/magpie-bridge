@@ -367,7 +367,10 @@ func mergeTurns(msgs []Message) []Message {
 // injected matches what agents put into a user message that the user
 // didn't say: Claude Code's <system-reminder> blocks and Codex's
 // <environment_context> (cwd, shell, date…, in the first turn's message).
-var injected = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>|<environment_context>.*?</environment_context>`)
+// Alma opens each user message with a "[Message sent-at: …]" line and may
+// put its turn context ("[Context: …") ahead of that line.
+var injected = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>|<environment_context>.*?</environment_context>|` +
+	`^(?:\[Context: .*?)?\[Message sent-at: [^\n]*?; message time is not event/due/completion time\.\]`)
 
 // StripInjected removes those blocks: what is left is the user's words.
 // UserText and router.PromptHash both read prompts through it, so a hook's

@@ -425,7 +425,12 @@ func (d *Deps) turn(w http.ResponseWriter, r *http.Request) {
 	}
 	res := d.Decide(r.Context(), in)
 	if req.StoreHint {
-		d.Hints.Put(Hint{Key: HintKey{Session: req.Session, TurnID: req.TurnID, PromptHash: hash}, Tier: res.Tier, Difficulty: res.Difficulty})
+		key := HintKey{Session: req.Session, TurnID: req.TurnID, PromptHash: hash}
+		if req.Harness == "alma" {
+			// one per thread: a hint a regenerated turn left behind is replaced
+			key = HintKey{Session: req.Session, BySession: true}
+		}
+		d.Hints.Put(Hint{Key: key, Tier: res.Tier, Difficulty: res.Difficulty})
 	}
 	tc := d.Config.Tiers[res.Tier]
 	writeJSON(w, http.StatusOK, map[string]any{

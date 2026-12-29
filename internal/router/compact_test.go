@@ -45,6 +45,10 @@ func TestIsCompactPrompt(t *testing.T) {
 		{"pi earlier context", "The messages above are earlier context from an ongoing conversation. Later messages are stored separately...", true},
 		{"pi structured context checkpoint", "Create a structured context checkpoint summary following the format.", true},
 
+		// Alma's summarizer prompts
+		{"alma first compaction", "Here is the full conversation to compact. Produce the <analysis>, then the structured summary exactly as instructed.", true},
+		{"alma merge compaction", "Merge the previous summary with the new conversation. Produce the <analysis>, then the merged structured summary exactly as instructed.", true},
+
 		// Negative cases
 		{"empty string", "", false},
 		{"whitespace", "   ", false},

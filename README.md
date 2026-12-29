@@ -23,6 +23,7 @@ Magpie Bridge 和官方 [magpie](https://github.com/yetone/magpie) 并排运行�
 | Pi 包 `@weiping/pi-magpie-bridge`（`clients/pi/`） | Pi | 0.3.4，自报工具统计 |
 | Codex 插件 `magpie-bridge-codex`（`clients/codex/`） | Codex | 0.2.1，配合 `codex -p mbridge` |
 | OpenClaw 插件 `@weiping/openclaw-mbridge`（`clients/openclaw/`） | OpenClaw | 0.1.5，逐轮改写模型 |
+| Alma 插件（`clients/alma/`） | Alma | 0.1.0，钩子预选档，代理套用（Alma 的钩子改不了模型） |
 | 状态页 `http://127.0.0.1:3426/status`（mbridge 自己服务） | 所有 Agent | 进程、生效中的配置、正在选档的会话、分类器、分档统计 |
 | magpie 页面插件 `clients/magpie-page/` | magpie 窗口 | magpie 记下的用量速览 |
 | 报表、复核与校准（`mbridge router report`、`calibrate`） | 所有 Agent | 成本取 magpie 的 `usage --csv` |
@@ -98,6 +99,7 @@ Claude Code 和 Pi 的请求直接发给 magpie，插件逐轮把模型切到 `g
 | Codex | `codex -p mbridge`，或项目的 `.codex/config.toml` 写 `model = "group/mbridge"` |
 | Pi | 项目的 `.pi/settings.json`：`defaultProvider` 写 `magpie`、`defaultModel` 写 `group/mbridge`（项目要先被 Pi 信任，这个文件才会加载） |
 | OpenClaw | `openclaw.json`：`agents.defaults.model.primary` 写 `magpie/group/mbridge` |
+| Alma | Settings → Providers 加一个指向 mbridge 的 provider（装了 billion-context 就走它的通道），默认模型选 `mbridge:group/mbridge`；插件见 `clients/alma/README.md` |
 
 其他命令：
 

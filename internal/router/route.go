@@ -80,7 +80,7 @@ func (r *Router) Route(ctx context.Context, h http.Header, body []byte, req *wir
 	}
 	words := wire.FirstWords(req)
 	key := session + "|" + words
-	turn, _ := wire.TurnOf(req)
+	turn, within := wire.TurnOf(req)
 
 	// every request is observed: the tool stats and SinceLast the next
 	// decision goes by (§6.3)
@@ -97,7 +97,9 @@ func (r *Router) Route(ctx context.Context, h http.Header, body []byte, req *wir
 
 	// a new turn: a stored hint first (§6.5's (a)–(c)), else decide here
 	turnID := CodexTurnID(h, body)
-	if hint, ok := r.deps.Hints.Take(HintKey{Session: session, TurnID: turnID, PromptHash: PromptHash(wire.UserText(req))}); ok {
+	prompt := wire.UserText(req)
+	// Alma's pre-send compaction shares the session and must leave the hint
+	if hint, ok := r.deps.Hints.Take(HintKey{Session: session, TurnID: turnID, PromptHash: PromptHash(prompt), BySession: !within && !isAlmaCompact(prompt)}); ok {
 		r.hold(key, turn, string(hint.Tier), hint.Difficulty)
 		_ = r.deps.Log(Event{Kind: "hint_consumed", Session: session, Tier: hint.Tier, LatencyMs: 0})
 		return routeFor(cfg, Route{Tier: hint.Tier, Difficulty: hint.Difficulty, Reason: "hint", Source: "hint", Hint: true})
@@ -106,7 +108,6 @@ func (r *Router) Route(ctx context.Context, h http.Header, body []byte, req *wir
 	if harness == "" {
 		harness = "gateway"
 	}
-	prompt := wire.UserText(req)
 	if CodexRequestKind(h, body) == "compaction" && !IsCompactPrompt(prompt) {
 		prompt = "compaction_trigger"
 	}

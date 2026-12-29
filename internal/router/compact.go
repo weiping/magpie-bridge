@@ -55,5 +55,11 @@ func IsCompactPrompt(prompt string) bool {
 		return true
 	}
 
-	return false
+	return isAlmaCompact(p)
+}
+
+// isAlmaCompact: the opening of Alma's two summarizer prompts (0.4.3184).
+func isAlmaCompact(p string) bool {
+	return strings.HasPrefix(p, "Here is the full conversation to compact.") ||
+		strings.HasPrefix(p, "Merge the previous summary with the new conversation.")
 }

@@ -1,0 +1,29 @@
+{
+  "id": "mbridge",
+  "name": "Magpie Bridge",
+  "version": "0.1.0",
+  "description": "Per-turn model tier routing through mbridge",
+  "author": { "name": "weiping" },
+  "main": "main.ts",
+  "engines": { "alma": ">=0.4.0" },
+  "type": ["integration", "ui"],
+  "activationEvents": ["onStartup"],
+  "permissions": ["chat:read", "network:localhost"],
+  "contributes": {
+    "configuration": {
+      "title": "Magpie Bridge",
+      "properties": {
+        "mbridgeUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:3426",
+          "description": "Address of mbridge serve"
+        },
+        "providerId": {
+          "type": "string",
+          "default": "mbridge",
+          "description": "Id of the Alma provider whose base URL points at mbridge"
+        }
+      }
+    }
+  }
+}
